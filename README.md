@@ -4,11 +4,11 @@ Paper plugin prototype for reporting player positions and chunk access to the Fi
 
 ## Current boundary
 
-This plugin is not installed on the live server. It was loaded on a disposable Paper 1.21.11 server bound to loopback; with no daemon endpoint, `/fstorage status` returned `Storage daemon unavailable. Try again later.` The daemon-side IPC endpoint is not implemented yet. It does not move or delete region files.
+This plugin is not installed on the live server. It was loaded on a disposable Paper 1.21.11 server bound to loopback; with no daemon endpoint, `/fstorage status` returned `Storage daemon unavailable. Try again later.` The daemon-side v1 IPC protocol and an index-backed handler prototype are implemented, but no daemon process or recall worker serves them yet. It does not move or delete region files.
 
-The movement listener is supplementary only. It uses the last daemon snapshot and cannot guarantee safety when the snapshot is stale or when chunks are loaded by plugins, Chunky, console commands, or other server paths. A mounted region filesystem with a durable marker and fail-closed recall remains required before any region can be offloaded. Do not enable eviction based on this plugin alone.
+The movement and teleport listeners are supplementary only. They use the last daemon snapshot and cannot guarantee safety when the snapshot is stale or when chunks are loaded by plugins, Chunky, console commands, or other server paths. A mounted region filesystem with a durable marker and fail-closed recall remains required before any region can be offloaded. Do not enable eviction based on this plugin alone.
 
-The plugin sends no player names or UUIDs. Its local Unix-socket requests carry current positions and velocities, region access timestamps, and explicit pin or recall requests. The socket server must validate the protocol, enforce file permissions, and bound each request and response.
+The plugin sends no player names or UUIDs. Its local Unix-socket requests carry current positions and velocities, region access timestamps, and explicit pin or recall requests. The socket server validates the protocol, enforces file permissions, and bounds each request and response to 1 MiB.
 
 ## Build
 
