@@ -1,0 +1,33 @@
+# FiestaStorageHelper
+
+Paper plugin prototype for reporting player positions and chunk access to the Fiesta storage daemon. It also provides `/fstorage status`, `/fstorage pin`, and a cached movement guard for regions the daemon reports as unavailable.
+
+## Current boundary
+
+This plugin is not installed on the live server. It was loaded on a disposable Paper 1.21.11 server bound to loopback; with no daemon endpoint, `/fstorage status` returned `Storage daemon unavailable. Try again later.` The daemon-side IPC endpoint is not implemented yet. It does not move or delete region files.
+
+The movement listener is supplementary only. It uses the last daemon snapshot and cannot guarantee safety when the snapshot is stale or when chunks are loaded by plugins, Chunky, console commands, or other server paths. A mounted region filesystem with a durable marker and fail-closed recall remains required before any region can be offloaded. Do not enable eviction based on this plugin alone.
+
+The plugin sends no player names or UUIDs. Its local Unix-socket requests carry current positions and velocities, region access timestamps, and explicit pin or recall requests. The socket server must validate the protocol, enforce file permissions, and bound each request and response.
+
+## Build
+
+Build with Gradle and Java 21 or newer:
+
+```sh
+./gradlew test pluginJar
+```
+
+The Paper API is a compile-only dependency. The output plugin jar includes its JSON runtime dependency. Install only on a disposable Paper 1.21.11 server after the daemon protocol and failure cases have been tested.
+
+## IPC line format
+
+Each request and response is one UTF-8 JSON object followed by a newline. Protocol version is `1`. The daemon must support:
+
+- `players`: returns `ok: true`, replaces the current player-position snapshot, and returns `blocked_regions` as `{dimension, region_x, region_z}` objects.
+- `access`: merges `last_accessed_ms` for region objects.
+- `recall`: starts or joins an idempotent restore request for one region.
+- `status`: returns a public-safe `message` field.
+- `pin`: pins one region; only an operator or `fiestastorage.admin` can request it through the plugin.
+
+Socket permissions should restrict access to the Paper and daemon service identities. Never expose this socket over TCP.

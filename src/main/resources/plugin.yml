@@ -1,0 +1,13 @@
+name: FiestaStorageHelper
+version: '${version}'
+main: org.openfiesta.storage.FiestaStorageHelper
+api-version: '1.21'
+description: Reports player and chunk access data to the Fiesta storage daemon.
+commands:
+  fstorage:
+    description: Check storage status or pin a region.
+    usage: /fstorage <status|pin <dimension> <region-x> <region-z>>
+permissions:
+  fiestastorage.admin:
+    description: Allows pinning storage regions.
+    default: op
