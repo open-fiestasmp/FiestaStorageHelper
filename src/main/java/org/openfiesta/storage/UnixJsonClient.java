@@ -16,8 +16,8 @@ import java.time.Duration;
 import java.util.Iterator;
 
 final class UnixJsonClient {
-    private static final int MAX_RESPONSE_BYTES = 64 * 1024;
-    private static final int MAX_REQUEST_BYTES = 64 * 1024;
+    private static final int MAX_RESPONSE_BYTES = 1 << 20;
+    private static final int MAX_REQUEST_BYTES = 1 << 20;
     private final Path socketPath;
     private final Duration timeout;
 
