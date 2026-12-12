@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -19,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.Command;
@@ -30,6 +32,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
@@ -37,8 +40,10 @@ public final class FiestaStorageHelper extends JavaPlugin implements Listener {
     private static final long ACCESS_FLUSH_TICKS = 300;
     private static final long SNAPSHOT_INTERVAL_TICKS = 10;
     private static final int MAX_ACCESS_BATCH = 256;
+    private static final int MAX_LOADED_REGIONS = 8192;
     private final Map<Region, Long> accesses = new ConcurrentHashMap<>();
     private final Map<Region, Long> recallQueuedAt = new ConcurrentHashMap<>();
+    private final LoadedRegionTracker loadedRegions = new LoadedRegionTracker();
     private final AtomicLong lastWarning = new AtomicLong();
     private volatile Set<Region> blocked = Set.of();
     private ThreadPoolExecutor io;
@@ -57,6 +62,15 @@ public final class FiestaStorageHelper extends JavaPlugin implements Listener {
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
         Bukkit.getPluginManager().registerEvents(this, this);
+        for (World world : Bukkit.getWorlds()) {
+            String dimension = dimension(world);
+            if (dimension == null) {
+                continue;
+            }
+            for (Chunk chunk : world.getLoadedChunks()) {
+                loadedRegions.loaded(dimension, chunk.getX(), chunk.getZ());
+            }
+        }
         Bukkit.getScheduler().runTaskTimer(this, this::submitPlayerSnapshot, 1, SNAPSHOT_INTERVAL_TICKS);
         Bukkit.getScheduler().runTaskTimer(this, this::submitAccessBatch, ACCESS_FLUSH_TICKS, ACCESS_FLUSH_TICKS);
         getLogger().info("Storage reporting is enabled; remote-region safety still depends on the daemon and mounted region filesystem.");
@@ -77,6 +91,15 @@ public final class FiestaStorageHelper extends JavaPlugin implements Listener {
         }
         Region region = new Region(dimension, Math.floorDiv(event.getChunk().getX(), 32), Math.floorDiv(event.getChunk().getZ(), 32));
         accesses.merge(region, System.currentTimeMillis(), Math::max);
+        loadedRegions.loaded(dimension, event.getChunk().getX(), event.getChunk().getZ());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChunkUnload(ChunkUnloadEvent event) {
+        String dimension = dimension(event.getWorld());
+        if (dimension != null) {
+            loadedRegions.unloaded(dimension, event.getChunk().getX(), event.getChunk().getZ());
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -164,6 +187,20 @@ public final class FiestaStorageHelper extends JavaPlugin implements Listener {
             players.add(position);
         }
         request.add("players", players);
+        List<LoadedRegionTracker.Region> loaded = loadedRegions.snapshot();
+        boolean complete = loaded.size() <= MAX_LOADED_REGIONS;
+        request.addProperty("loaded_regions_complete", complete);
+        if (complete) {
+            JsonArray regions = new JsonArray();
+            for (LoadedRegionTracker.Region region : loaded) {
+                JsonObject item = new JsonObject();
+                item.addProperty("dimension", region.dimension());
+                item.addProperty("region_x", region.x());
+                item.addProperty("region_z", region.z());
+                regions.add(item);
+            }
+            request.add("loaded_regions", regions);
+        }
         enqueue(() -> {
             JsonObject response = requireOk(client.request(request));
             if (!response.has("blocked_regions") || !response.get("blocked_regions").isJsonArray()) {

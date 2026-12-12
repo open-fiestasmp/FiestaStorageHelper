@@ -1,6 +1,6 @@
 # FiestaStorageHelper
 
-Paper plugin prototype for reporting player positions and chunk access to the Fiesta storage daemon. It also provides `/fstorage status`, `/fstorage pin`, and a cached movement guard for regions the daemon reports as unavailable.
+Paper plugin prototype for reporting player positions, chunk access, and loaded-region snapshots to the Fiesta storage daemon. It also provides `/fstorage status`, `/fstorage pin`, and a cached movement guard for regions the daemon reports as unavailable.
 
 ## Current boundary
 
@@ -8,7 +8,7 @@ This plugin is not installed on the live server. It was loaded on a disposable P
 
 The movement and teleport listeners are supplementary only. They use the last daemon snapshot and cannot guarantee safety when the snapshot is stale or when chunks are loaded by plugins, Chunky, console commands, or other server paths. A mounted region filesystem with a durable marker and fail-closed recall remains required before any region can be offloaded. Do not enable eviction based on this plugin alone.
 
-The plugin sends no player names or UUIDs. Its local Unix-socket requests carry current positions and velocities, region access timestamps, and explicit pin or recall requests. The socket server validates the protocol, enforces file permissions, and bounds each request and response to 1 MiB.
+The plugin sends no player names or UUIDs. Its local Unix-socket requests carry current positions and velocities, complete loaded-region snapshots when they fit the limit, region access timestamps, and explicit pin or recall requests. Loaded-region data is informational: neither the plugin nor the daemon acquires a chunk-load barrier, and it cannot authorize eviction. The socket server validates the protocol, enforces file permissions, and bounds each request and response to 1 MiB.
 
 ## Build
 
@@ -24,7 +24,7 @@ The Paper API is a compile-only dependency. The output plugin jar includes its J
 
 Each request and response is one UTF-8 JSON object followed by a newline. Protocol version is `1`. The daemon must support:
 
-- `players`: returns `ok: true`, replaces the current player-position snapshot, and returns `blocked_regions` as `{dimension, region_x, region_z}` objects.
+- `players`: accepts a player-position snapshot and, when `loaded_regions_complete` is true, a complete `loaded_regions` list; returns `blocked_regions` as `{dimension, region_x, region_z}` objects.
 - `access`: merges `last_accessed_ms` for region objects.
 - `recall`: starts or joins an idempotent restore request for one region.
 - `status`: returns a public-safe `message` field.
