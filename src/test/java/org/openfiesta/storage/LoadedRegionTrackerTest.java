@@ -29,4 +29,19 @@ final class LoadedRegionTrackerTest {
 
         assertEquals(List.of(new LoadedRegionTracker.Region("overworld", 0, 0)), tracker.snapshot());
     }
+
+    @Test
+    void duplicateEventsDoNotChangeRegionCounts() {
+        LoadedRegionTracker tracker = new LoadedRegionTracker();
+        tracker.loaded("overworld", -1, -1);
+        tracker.loaded("overworld", -1, -1);
+        tracker.loaded("overworld", -2, -2);
+        tracker.unloaded("overworld", -1, -1);
+        tracker.unloaded("overworld", -1, -1);
+
+        assertEquals(List.of(new LoadedRegionTracker.Region("overworld", -1, -1)), tracker.snapshot());
+
+        tracker.unloaded("overworld", -2, -2);
+        assertEquals(List.of(), tracker.snapshot());
+    }
 }

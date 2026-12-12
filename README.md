@@ -10,6 +10,8 @@ The movement and teleport listeners are supplementary only. They use the last da
 
 The plugin sends no player names or UUIDs. Its local Unix-socket requests carry current positions and velocities, complete loaded-region snapshots when they fit the limit, region access timestamps, and explicit pin or recall requests. Loaded-region data is informational: neither the plugin nor the daemon acquires a chunk-load barrier, and it cannot authorize eviction. The socket server validates the protocol, enforces file permissions, and bounds each request and response to 1 MiB.
 
+Loaded chunk tracking uses Paper's `ChunkLoadEvent` and `ChunkUnloadEvent`. Paper tracked a regression where these callbacks stopped firing in an early 1.21 development build; the upstream fix was merged in [Paper PR #11104](https://github.com/PaperMC/Paper/pull/11104). This history is why event behavior still needs a test against the exact server jar before any offload trial. Snapshots aggregate chunk counts by region, so each half-second IPC update sorts the set of loaded regions instead of walking every loaded chunk.
+
 ## Build
 
 Build with Gradle and Java 21 or newer:
